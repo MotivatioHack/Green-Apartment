@@ -188,10 +188,10 @@ const Login = () => {
 
               <div className="flex items-center justify-between text-sm">
                 <label className="flex items-center gap-2 text-foreground cursor-pointer">
-                  <input type="checkbox" className="w-4 h-4 rounded border-border text-primary focus:ring-primary" />
-                  Remember me
+                  
+                 
                 </label>
-                <a href="#" className="text-primary hover:underline font-medium">Forgot password?</a>
+                <a href="#" className="text-primary hover:underline font-medium"></a>
               </div>
 
               <button 

@@ -1,6 +1,73 @@
-const db = require('../../config/db');
+const pool = require('../../config/db');
 
-exports.raiseComplaint = async (req, res) => {
+// Fetch all complaints with resident details and assigned staff name
+const getAllComplaints = async (req, res) => {
+    try {
+        const [rows] = await pool.query(`
+            SELECT 
+                c.*, 
+                u.name as residentName, 
+                u.flat_number as flatNo,
+                s.name as assignedStaffName
+            FROM complaints c
+            JOIN users u ON c.user_id = u.id
+            LEFT JOIN staff s ON c.staff_id = s.id
+            ORDER BY c.created_at DESC
+        `);
+        
+        res.status(200).json(Array.isArray(rows) ? rows : []);
+    } catch (error) {
+        console.error("Admin GetAllComplaints Error:", error);
+        res.status(500).json([]); 
+    }
+};
+
+// Fetch list of available staff filtered by complaint category
+const getStaffList = async (req, res) => {
+    const { category } = req.query;
+    try {
+        // Simple mapping: if category is plumbing, find plumbers. 
+        // If your DB uses different department names, adjust the mapping here.
+        let query = 'SELECT id, name, department, status FROM staff WHERE status = "available"';
+        const params = [];
+
+        if (category) {
+            query += ' AND department = ?';
+            params.push(category);
+        }
+
+        const [rows] = await pool.query(query, params);
+        res.status(200).json(Array.isArray(rows) ? rows : []);
+    } catch (error) {
+        console.error("Admin GetStaffList Error:", error);
+        res.status(500).json([]);
+    }
+};
+
+// Update status, admin remark, and staff assignment
+const updateComplaint = async (req, res) => {
+    const { id } = req.params;
+    const { status, admin_remark, staff_id } = req.body;
+
+    try {
+        // Updating these fields here makes them visible in the User Dashboard getUserComplaints API
+        await pool.query(
+            `UPDATE complaints 
+             SET status = ?, admin_remark = ?, staff_id = ?, updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?`,
+            [status, admin_remark, staff_id || null, id]
+        );
+
+        res.status(200).json({ message: "Complaint updated successfully" });
+    } catch (error) {
+        console.error("Admin UpdateComplaint Error:", error);
+        res.status(500).json({ message: "Error updating complaint" });
+    }
+};
+
+
+// Function for users to raise a new complaint
+const raiseComplaint = async (req, res) => {
     const { title, category, description, location, priority } = req.body;
     const userId = req.user.id;
 
@@ -10,20 +77,20 @@ exports.raiseComplaint = async (req, res) => {
             VALUES (?, ?, ?, ?, ?, ?)
         `;
         
-        const [result] = await db.execute(query, [userId, title, category, description, location, priority]);
-        console.log(`✅ SUCCESS: Complaint ID ${result.insertId} registered for User ID: ${userId}`);
+        const [result] = await pool.execute(query, [userId, title, category, description, location, priority]);
 
         return res.status(201).json({ 
             message: "Complaint submitted successfully!", 
             id: result.insertId 
         });
     } catch (error) {
-        console.error("\n❌ --- FAILED TO RAISE COMPLAINT --- ❌");
-        return res.status(500).json({ message: "FAILED TO RAISE", details: error.sqlMessage });
+        console.error("User raiseComplaint Error:", error);
+        return res.status(500).json({ message: "Failed to submit complaint" });
     }
 };
 
-exports.getUserComplaints = async (req, res) => {
+// Function for users to see only their own complaints
+const getUserComplaints = async (req, res) => {
     const userId = req.user.id;
     try {
         const query = `
@@ -32,11 +99,17 @@ exports.getUserComplaints = async (req, res) => {
             WHERE user_id = ? 
             ORDER BY created_at DESC
         `;
-        const [rows] = await db.execute(query, [userId]);
+        const [rows] = await pool.execute(query, [userId]);
         return res.status(200).json(rows || []);
     } catch (error) {
-        console.error("\n❌ --- FAILED TO FETCH USER COMPLAINTS --- ❌");
-        return res.status(500).json({ message: "Error fetching your complaints", details: error.sqlMessage });
+        console.error("User getUserComplaints Error:", error);
+        return res.status(500).json({ message: "Error fetching complaints" });
     }
 };
-// Removed module.exports = router; (This was causing the crash)
+module.exports = {
+    getAllComplaints,
+    getStaffList,
+    updateComplaint,
+    raiseComplaint,
+    getUserComplaints
+};

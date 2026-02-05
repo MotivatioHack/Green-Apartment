@@ -1,9 +1,10 @@
 const express = require('express');
 const router = express.Router();
-// ✅ Correct relative path from routes to controllers
+// ✅ Relative path verified
 const amenityController = require('../controllers/amenityController');
 const { verifyToken } = require('../../middleware/authMiddleware');
 
+// Route Registration
 router.get('/', verifyToken, amenityController.getAmenities);
 router.post('/book', verifyToken, amenityController.createBooking);
 router.get('/my-bookings', verifyToken, amenityController.getUserBookings);

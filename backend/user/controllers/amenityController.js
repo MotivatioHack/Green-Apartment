@@ -1,4 +1,3 @@
-// ✅ Corrected path to reach the root config/db from user/controllers/
 const db = require('../../config/db');
 
 /**
@@ -16,61 +15,69 @@ exports.getAmenities = async (req, res) => {
 
 /**
  * Create a new booking
+ * Includes Feature #3: Downtime Check
  */
-
-
 exports.createBooking = async (req, res) => {
+    const { amenity_id, booking_date, time_slot } = req.body;
+    const user_id = req.user.id;
+
     try {
-        const { amenity_id, booking_date, time_slot } = req.body;
-        const user_id = req.user.id;
+        // 1. FEATURE #3: CHECK FOR ADMIN SCHEDULED DOWNTIME
+        // Blocks booking if the date falls within a maintenance window
+        const [downtime] = await db.execute(`
+            SELECT reason FROM amenity_downtime 
+            WHERE amenity_id = ? 
+            AND ? BETWEEN start_datetime AND end_datetime
+        `, [amenity_id, booking_date]);
 
-        /**
-         * 🚨 DUPLICATE & OVERLAP PREVENTION
-         * We check for ANY booking (Pending or Approved) for this slot.
-         */
-        const [existing] = await db.execute(
-            `SELECT status, user_id FROM amenity_bookings 
-             WHERE amenity_id = ? AND booking_date = ? 
-             AND (time_slot = ? OR time_slot = 'full-day' OR ? = 'full-day')
-             AND status IN ('Pending', 'Approved')`,
-            [amenity_id, booking_date, time_slot, time_slot]
-        );
-
-        if (existing.length > 0) {
-            const conflict = existing[0];
-            
-            // Scenario 1: The current user is trying to book the same thing again
-            if (conflict.user_id === user_id) {
-                return res.status(400).json({ 
-                    message: "You have already requested/booked this slot. Check 'My Bookings'." 
-                });
-            }
-
-            // Scenario 2: Another user has already taken/requested the slot
-            return res.status(409).json({ 
-                message: "This slot is currently unavailable or has a pending request." 
+        if (downtime.length > 0) {
+            return res.status(400).json({ 
+                message: `Facility is closed for ${downtime[0].reason}. Please select a different date.` 
             });
         }
 
-        // 2. Insert new booking since it's truly unique
-        await db.execute(
-            'INSERT INTO amenity_bookings (amenity_id, user_id, booking_date, time_slot, status) VALUES (?, ?, ?, ?, "Pending")',
-            [amenity_id, user_id, booking_date, time_slot]
-        );
+        // 2. CHECK FOR DOUBLE BOOKING (CONFLICT)
+        const [conflict] = await db.execute(`
+            SELECT id FROM amenity_bookings 
+            WHERE amenity_id = ? AND booking_date = ? AND time_slot = ? 
+            AND status IN ('Pending', 'Approved')
+        `, [amenity_id, booking_date, time_slot]);
+
+        if (conflict.length > 0) {
+            return res.status(400).json({ message: "This slot is already taken or pending approval." });
+        }
+
+        // 3. PROCEED WITH BOOKING
+        await db.execute(`
+            INSERT INTO amenity_bookings (amenity_id, user_id, booking_date, time_slot, status) 
+            VALUES (?, ?, ?, ?, 'Pending')
+        `, [amenity_id, user_id, booking_date, time_slot]);
 
         res.status(201).json({ message: "Booking request submitted successfully!" });
+
     } catch (error) {
-        console.error("❌ Create Booking Error:", error.message);
-        res.status(500).json({ message: "Error processing booking" });
+        console.error("❌ Booking Error:", error.message);
+        res.status(500).json({ message: "Failed to process booking" });
     }
 };
 
 /**
  * Get bookings for the logged-in user
+ * Includes Feature #1 (Remarks) and Feature #2 (Auto-Expiry)
  */
 exports.getUserBookings = async (req, res) => {
     try {
         const userId = req.user.id;
+
+        // FEATURE #2: AUTO-EXPIRE PENDING BOOKINGS
+        // Automatically mark bookings as 'Expired' if they are older than 24 hours
+        await db.execute(`
+            UPDATE amenity_bookings 
+            SET status = 'Expired', admin_remark = 'System: Auto-expired (No action within 24hrs)'
+            WHERE status = 'Pending' AND created_at < NOW() - INTERVAL 24 HOUR
+        `);
+
+        // Fetch bookings (Includes admin_remark for Feature #1)
         const [bookings] = await db.execute(`
             SELECT ab.*, a.name as amenity_name 
             FROM amenity_bookings ab 

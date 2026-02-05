@@ -1,16 +1,15 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { DataTable } from '@/components/common/admin/DataTable';
 import { StatusBadge } from '@/components/common/admin/StatusBadge';
-import { mockStaff } from '@/data/admin/mockData';
-import { Staff } from '@/types/admin';
-import { Search, Plus, Edit, Trash2, X, UserCog, Briefcase } from 'lucide-react';
+import { Search, Plus, Edit, Trash2, X, UserCog, Briefcase, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function StaffManagement() {
-  const [staff, setStaff] = useState<Staff[]>(mockStaff);
+  const [staff, setStaff] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingStaff, setEditingStaff] = useState<Staff | null>(null);
+  const [editingStaff, setEditingStaff] = useState<any | null>(null);
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -19,11 +18,31 @@ export default function StaffManagement() {
     department: '',
   });
 
+  const fetchStaff = async () => {
+    setLoading(true);
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch('http://localhost:5000/api/admin/staff', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const data = await response.json();
+      setStaff(Array.isArray(data) ? data : []);
+    } catch (error) {
+      toast.error('Failed to fetch staff');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchStaff();
+  }, []);
+
   const filteredStaff = staff.filter(
     (s) =>
-      s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      s.role.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      s.department.toLowerCase().includes(searchTerm.toLowerCase())
+      (s.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (s.role || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (s.department || '').toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const openAddModal = () => {
@@ -32,7 +51,7 @@ export default function StaffManagement() {
     setIsModalOpen(true);
   };
 
-  const openEditModal = (member: Staff) => {
+  const openEditModal = (member: any) => {
     setEditingStaff(member);
     setFormData({
       name: member.name,
@@ -44,58 +63,76 @@ export default function StaffManagement() {
     setIsModalOpen(true);
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!formData.name || !formData.email || !formData.role) {
       toast.error('Please fill in all required fields');
       return;
     }
 
-    if (editingStaff) {
-      setStaff((prev) =>
-        prev.map((s) =>
-          s.id === editingStaff.id ? { ...s, ...formData } : s
-        )
-      );
-      toast.success('Staff updated successfully');
-    } else {
-      const newStaff: Staff = {
-        id: `S${String(staff.length + 1).padStart(3, '0')}`,
-        ...formData,
-        status: 'active',
-        assignedComplaints: 0,
-      };
-      setStaff((prev) => [...prev, newStaff]);
-      toast.success('Staff added successfully');
+    const token = localStorage.getItem('token');
+    const method = editingStaff ? 'PUT' : 'POST';
+    const url = editingStaff 
+      ? `http://localhost:5000/api/admin/staff/${editingStaff.id}` 
+      : 'http://localhost:5000/api/admin/staff';
+
+    try {
+      const response = await fetch(url, {
+        method,
+        headers: { 
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json' 
+        },
+        body: JSON.stringify(formData)
+      });
+
+      if (response.ok) {
+        toast.success(editingStaff ? 'Staff updated' : 'Staff added');
+        setIsModalOpen(false);
+        fetchStaff();
+      }
+    } catch (error) {
+      toast.error('Operation failed');
     }
-
-    setIsModalOpen(false);
   };
 
-  const handleDelete = (id: string) => {
-    setStaff((prev) => prev.filter((s) => s.id !== id));
-    toast.success('Staff removed successfully');
+  const handleDelete = async (id: number) => {
+    if (!confirm('Are you sure you want to remove this staff member?')) return;
+    try {
+      const token = localStorage.getItem('token');
+      await fetch(`http://localhost:5000/api/admin/staff/${id}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      toast.success('Staff removed');
+      fetchStaff();
+    } catch (error) {
+      toast.error('Delete failed');
+    }
   };
 
-  const toggleStatus = (id: string) => {
-    setStaff((prev) =>
-      prev.map((s) =>
-        s.id === id
-          ? { ...s, status: s.status === 'active' ? 'inactive' : 'active' }
-          : s
-      )
-    );
-    toast.success('Staff status updated');
+  const toggleStatus = async (id: number) => {
+    try {
+      const token = localStorage.getItem('token');
+      await fetch(`http://localhost:5000/api/admin/staff/${id}/status`, {
+        method: 'PATCH',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      toast.success('Status updated');
+      fetchStaff();
+    } catch (error) {
+      toast.error('Update failed');
+    }
   };
 
   const columns = [
     {
       key: 'name',
       header: 'Staff Member',
-      render: (member: Staff) => (
+      render: (member: any) => (
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-lg bg-secondary/20 flex items-center justify-center">
             <span className="text-secondary font-medium">
-              {member.name.charAt(0)}
+              {(member.name || '').charAt(0)}
             </span>
           </div>
           <div>
@@ -108,7 +145,7 @@ export default function StaffManagement() {
     {
       key: 'role',
       header: 'Role',
-      render: (member: Staff) => (
+      render: (member: any) => (
         <div>
           <p className="font-medium text-foreground">{member.role}</p>
           <p className="text-xs text-muted-foreground">{member.department}</p>
@@ -118,21 +155,21 @@ export default function StaffManagement() {
     {
       key: 'phone',
       header: 'Phone',
-      render: (member: Staff) => (
+      render: (member: any) => (
         <span className="text-muted-foreground">{member.phone}</span>
       ),
     },
     {
       key: 'assignedComplaints',
       header: 'Assigned',
-      render: (member: Staff) => (
-        <span className="text-primary font-medium">{member.assignedComplaints}</span>
+      render: (member: any) => (
+        <span className="text-primary font-medium">{member.assignedComplaints || 0}</span>
       ),
     },
     {
       key: 'status',
       header: 'Status',
-      render: (member: Staff) => (
+      render: (member: any) => (
         <button onClick={() => toggleStatus(member.id)}>
           <StatusBadge status={member.status} />
         </button>
@@ -141,7 +178,7 @@ export default function StaffManagement() {
     {
       key: 'actions',
       header: 'Actions',
-      render: (member: Staff) => (
+      render: (member: any) => (
         <div className="flex items-center gap-2">
           <button
             onClick={(e) => {
@@ -168,9 +205,17 @@ export default function StaffManagement() {
 
   const departments = ['Maintenance', 'Electrical', 'Plumbing', 'Sanitation', 'Security'];
 
+  if (loading && staff.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center h-[60vh] text-muted-foreground">
+        <Loader2 className="w-8 h-8 animate-spin mb-4 text-primary" />
+        <p>Syncing staff records...</p>
+      </div>
+    );
+  }
+
   return (
     <>
-      {/* Page Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="text-3xl font-bold text-foreground cyber-text-glow mb-2">
@@ -186,7 +231,6 @@ export default function StaffManagement() {
         </button>
       </div>
 
-      {/* Stats */}
       <div className="grid grid-cols-3 gap-4 mb-6">
         <div className="cyber-card p-4 flex items-center gap-4">
           <div className="p-3 rounded-lg bg-secondary/20">
@@ -214,14 +258,13 @@ export default function StaffManagement() {
           </div>
           <div>
             <p className="text-2xl font-bold text-foreground">
-              {staff.reduce((acc, s) => acc + s.assignedComplaints, 0)}
+              {staff.reduce((acc, s) => acc + (s.assignedComplaints || 0), 0)}
             </p>
             <p className="text-sm text-muted-foreground">Total Assigned</p>
           </div>
         </div>
       </div>
 
-      {/* Search */}
       <div className="relative mb-6">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
         <input
@@ -233,10 +276,8 @@ export default function StaffManagement() {
         />
       </div>
 
-      {/* Table */}
       <DataTable data={filteredStaff} columns={columns} />
 
-      {/* Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-background/80 backdrop-blur-sm flex items-center justify-center z-50">
           <div className="cyber-card w-full max-w-md p-6 m-4">
@@ -254,86 +295,62 @@ export default function StaffManagement() {
 
             <div className="space-y-4">
               <div>
-                <label className="text-sm text-muted-foreground mb-1 block">
-                  Name *
-                </label>
+                <label className="text-sm text-muted-foreground mb-1 block">Name *</label>
                 <input
                   type="text"
                   value={formData.name}
-                  onChange={(e) =>
-                    setFormData((prev) => ({ ...prev, name: e.target.value }))
-                  }
+                  onChange={(e) => setFormData((prev) => ({ ...prev, name: e.target.value }))}
                   className="cyber-input w-full"
                   placeholder="Full name"
                 />
               </div>
               <div>
-                <label className="text-sm text-muted-foreground mb-1 block">
-                  Email *
-                </label>
+                <label className="text-sm text-muted-foreground mb-1 block">Email *</label>
                 <input
                   type="email"
                   value={formData.email}
-                  onChange={(e) =>
-                    setFormData((prev) => ({ ...prev, email: e.target.value }))
-                  }
+                  onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
                   className="cyber-input w-full"
                   placeholder="email@society.com"
                 />
               </div>
               <div>
-                <label className="text-sm text-muted-foreground mb-1 block">
-                  Phone
-                </label>
+                <label className="text-sm text-muted-foreground mb-1 block">Phone</label>
                 <input
                   type="text"
                   value={formData.phone}
-                  onChange={(e) =>
-                    setFormData((prev) => ({ ...prev, phone: e.target.value }))
-                  }
+                  onChange={(e) => setFormData((prev) => ({ ...prev, phone: e.target.value }))}
                   className="cyber-input w-full"
                   placeholder="+91 98765 43210"
                 />
               </div>
               <div>
-                <label className="text-sm text-muted-foreground mb-1 block">
-                  Role *
-                </label>
+                <label className="text-sm text-muted-foreground mb-1 block">Role *</label>
                 <input
                   type="text"
                   value={formData.role}
-                  onChange={(e) =>
-                    setFormData((prev) => ({ ...prev, role: e.target.value }))
-                  }
+                  onChange={(e) => setFormData((prev) => ({ ...prev, role: e.target.value }))}
                   className="cyber-input w-full"
                   placeholder="e.g., Technician, Supervisor"
                 />
               </div>
               <div>
-                <label className="text-sm text-muted-foreground mb-1 block">
-                  Department
-                </label>
+                <label className="text-sm text-muted-foreground mb-1 block">Department</label>
                 <select
                   value={formData.department}
-                  onChange={(e) =>
-                    setFormData((prev) => ({ ...prev, department: e.target.value }))
-                  }
+                  onChange={(e) => setFormData((prev) => ({ ...prev, department: e.target.value }))}
                   className="cyber-input w-full"
                 >
                   <option value="">Select Department</option>
                   {departments.map((dept) => (
-                    <option key={dept} value={dept}>
-                      {dept}
-                    </option>
+                    <option key={dept} value={dept}>{dept}</option>
                   ))}
                 </select>
               </div>
             </div>
 
             <div className="flex justify-end gap-3 mt-6">
-              <button onClick={() => setIsModalOpen(false)} className="cyber-btn">
-                Cancel
-              </button>
+              <button onClick={() => setIsModalOpen(false)} className="cyber-btn">Cancel</button>
               <button onClick={handleSubmit} className="cyber-btn-solid">
                 {editingStaff ? 'Update' : 'Add'} Staff
               </button>

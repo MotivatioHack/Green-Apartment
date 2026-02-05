@@ -17,6 +17,8 @@ import {
   PartyPopper,
   Check,
   Loader2,
+  Info,
+  Clock, // ✅ Added missing Clock import here
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
@@ -49,6 +51,7 @@ interface Booking {
   booking_date: string;
   time_slot: string;
   status: string;
+  admin_remark?: string; 
 }
 
 const BookAmenity = () => {
@@ -64,7 +67,7 @@ const BookAmenity = () => {
 
   const fetchData = useCallback(async () => {
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem('token');
       const headers = { Authorization: `Bearer ${token}` };
 
       const [amenitiesRes, myBookingsRes] = await Promise.all([
@@ -91,29 +94,28 @@ const BookAmenity = () => {
     fetchData();
   }, [fetchData]);
 
- const isSlotBooked = (date: Date | undefined, slotId: string) => {
-  if (!date || !selectedAmenity) return false;
-  
-  return allBookings.some((b) => {
-    const bDate = parseISO(b.booking_date);
-    if (!isSameDay(bDate, date) || b.amenity_id !== selectedAmenity) {
+  const isSlotBooked = (date: Date | undefined, slotId: string) => {
+    if (!date || !selectedAmenity) return false;
+    
+    return allBookings.some((b) => {
+      const bDate = parseISO(b.booking_date);
+      if (!isSameDay(bDate, date) || b.amenity_id !== selectedAmenity) {
+        return false;
+      }
+
+      const isUnavailable = b.status === "Approved" || b.status === "Pending";
+
+      if (isUnavailable) {
+        return (
+          b.time_slot === "full-day" || 
+          slotId === "full-day" || 
+          b.time_slot === slotId
+        );
+      }
       return false;
-    }
+    });
+  };
 
-    // Block slot if status is 'Approved' OR 'Pending'
-    const isUnavailable = b.status === "Approved" || b.status === "Pending";
-
-    if (isUnavailable) {
-      // Overlap rules (Full day blocks all, specific slot blocks full day)
-      return (
-        b.time_slot === "full-day" || 
-        slotId === "full-day" || 
-        b.time_slot === slotId
-      );
-    }
-    return false;
-  });
-};
   const isDateFullyBooked = (date: Date) => {
     if (!selectedAmenity) return false;
     const bookingsForDate = allBookings.filter((b) => {
@@ -133,7 +135,7 @@ const BookAmenity = () => {
 
     setSubmitting(true);
     try {
-      const token = localStorage.getItem("token");
+      const token = localStorage.getItem('token');
       await axios.post(
         "http://localhost:5000/api/amenities/book",
         {
@@ -173,7 +175,7 @@ const BookAmenity = () => {
   }
 
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className="max-w-4xl mx-auto pb-10">
       <BackButton />
       <div className="mb-8">
         <h1 className="font-display text-2xl font-bold text-foreground mb-2">
@@ -186,8 +188,8 @@ const BookAmenity = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6">
-            <label className="form-label">Select Amenity</label>
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6 border border-border/50">
+            <label className="form-label mb-4 block">Select Amenity</label>
             <div className="grid grid-cols-2 gap-3">
               {amenities.map((amenity) => {
                 const Icon = iconMap[amenity.icon_name] || Building2;
@@ -200,18 +202,18 @@ const BookAmenity = () => {
                       setSelectedDate(undefined);
                       setSelectedSlot("");
                     }}
-                    className={`p-4 rounded-xl border-2 transition-all ${
+                    className={`p-4 rounded-xl border-2 transition-all text-left ${
                       selectedAmenity === amenity.id
                         ? "border-primary bg-primary/5 dark:bg-primary/10"
                         : "border-border dark:border-gray-700 hover:border-primary/30"
                     }`}
                   >
                     <Icon
-                      className={`w-6 h-6 mb-2 mx-auto ${
+                      className={`w-6 h-6 mb-2 ${
                         selectedAmenity === amenity.id ? "text-primary" : "text-muted-foreground"
                       }`}
                     />
-                    <span className={`text-sm font-medium block text-center ${
+                    <span className={`text-sm font-semibold block ${
                       selectedAmenity === amenity.id ? "text-primary" : "text-foreground"
                     }`}>
                       {amenity.name}
@@ -222,14 +224,14 @@ const BookAmenity = () => {
             </div>
           </div>
 
-          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6">
-            <label className="form-label">Select Date</label>
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6 border border-border/50">
+            <label className="form-label mb-4 block">Select Date</label>
             <Popover>
               <PopoverTrigger asChild>
                 <Button
                   variant="outline"
                   className={cn(
-                    "w-full justify-start text-left font-normal h-12",
+                    "w-full justify-start text-left font-normal h-12 rounded-xl",
                     !selectedDate && "text-muted-foreground"
                   )}
                   disabled={!selectedAmenity}
@@ -254,8 +256,8 @@ const BookAmenity = () => {
             </Popover>
           </div>
 
-          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6">
-            <label className="form-label">Select Time Slot</label>
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6 border border-border/50">
+            <label className="form-label mb-4 block">Select Time Slot</label>
             <div className="space-y-3">
               {timeSlots.map((slot) => {
                 const booked = isSlotBooked(selectedDate, slot.id);
@@ -276,11 +278,11 @@ const BookAmenity = () => {
                     <div className="flex justify-between items-center">
                       <div>
                         <span className="font-medium text-foreground">{slot.label}</span>
-                        <p className="text-sm text-muted-foreground">{slot.time}</p>
+                        <p className="text-xs text-muted-foreground">{slot.time}</p>
                       </div>
                       {booked ? (
-                        <span className="text-xs text-red-600 dark:text-red-400 font-medium">
-                          Already Booked
+                        <span className="text-[10px] uppercase bg-red-100 text-red-700 px-2 py-1 rounded-md font-bold">
+                          Unavailable
                         </span>
                       ) : selectedSlot === slot.id ? (
                         <Check className="w-5 h-5 text-primary" />
@@ -294,7 +296,7 @@ const BookAmenity = () => {
         </div>
 
         <div className="space-y-6">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6 border border-border/50 sticky top-6">
             <h3 className="font-display font-semibold text-lg text-foreground mb-4">
               Booking Summary
             </h3>
@@ -322,7 +324,7 @@ const BookAmenity = () => {
             <button
               onClick={handleBooking}
               disabled={!selectedAmenity || !selectedDate || !selectedSlot || submitting}
-              className="btn-primary w-full mt-6 py-3 flex items-center justify-center gap-2 disabled:opacity-50"
+              className="btn-primary w-full mt-6 py-3 flex items-center justify-center gap-2 disabled:opacity-50 h-12 rounded-xl"
             >
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               Confirm Booking
@@ -330,28 +332,47 @@ const BookAmenity = () => {
           </div>
 
           {myBookings.length > 0 && (
-            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6 border border-border/50">
               <h3 className="font-display font-semibold text-lg text-foreground mb-4">
-                My Bookings
+                My Recent Bookings
               </h3>
-              <div className="space-y-3 max-h-[400px] overflow-y-auto pr-2">
+              <div className="space-y-4 max-h-[500px] overflow-y-auto pr-2 custom-scrollbar">
                 {myBookings.map((booking) => (
-                  <div key={booking.id} className="p-3 rounded-xl bg-muted/50 dark:bg-gray-700/50">
-                    <div className="flex justify-between items-start mb-1">
-                      <span className="font-medium text-foreground text-sm">
+                  <div key={booking.id} className="p-4 rounded-xl bg-muted/30 dark:bg-gray-700/30 border border-border/50">
+                    <div className="flex justify-between items-start mb-2">
+                      <span className="font-bold text-foreground text-sm truncate max-w-[120px]">
                         {booking.amenity_name}
                       </span>
                       <span className={cn(
-                        "text-[10px] px-2 py-0.5 rounded-full font-bold uppercase",
-                        booking.status === 'Approved' ? "bg-green-100 text-green-700" : 
-                        booking.status === 'Rejected' ? "bg-red-100 text-red-700" : 
-                        "bg-yellow-100 text-yellow-700"
+                        "text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider",
+                        booking.status === 'Approved' ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" : 
+                        booking.status === 'Rejected' ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" : 
+                        booking.status === 'Expired' ? "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400" :
+                        "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400"
                       )}>
                         {booking.status}
                       </span>
                     </div>
-                    <p className="text-xs text-muted-foreground">{format(parseISO(booking.booking_date), "PPP")}</p>
-                    <p className="text-xs text-muted-foreground capitalize">{booking.time_slot.replace('-', ' ')}</p>
+                    <div className="space-y-1">
+                        <p className="text-xs text-muted-foreground flex items-center gap-1">
+                            <CalendarIcon className="w-3 h-3" /> {format(parseISO(booking.booking_date), "MMM d, yyyy")}
+                        </p>
+                        <p className="text-xs text-muted-foreground flex items-center gap-1 capitalize">
+                            <Clock className="w-3 h-3" /> {booking.time_slot.replace('-', ' ')}
+                        </p>
+                    </div>
+
+                    {booking.admin_remark && (
+                      <div className="mt-3 p-2 bg-primary/5 dark:bg-primary/10 rounded-lg border-l-2 border-primary">
+                        <div className="flex items-center gap-1 mb-1">
+                            <Info className="w-3 h-3 text-primary" />
+                            <span className="text-[10px] font-bold text-primary uppercase">Management Note</span>
+                        </div>
+                        <p className="text-[11px] text-foreground leading-relaxed italic">
+                          "{booking.admin_remark}"
+                        </p>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

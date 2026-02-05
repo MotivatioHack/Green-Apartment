@@ -1,18 +1,49 @@
 import { useState, useRef, useEffect } from 'react';
-import { Bell, Search, User, X } from 'lucide-react';
-
-const staticNotifications = [
-  { id: 1, message: 'New complaint registered - Water Leakage in A-101', time: '2 min ago' },
-  { id: 2, message: 'Complaint #C003 marked In Progress', time: '15 min ago' },
-  { id: 3, message: 'New notice published - Maintenance Schedule', time: '1 hour ago' },
-  { id: 4, message: 'Staff member assigned to complaint #C005', time: '2 hours ago' },
-  { id: 5, message: 'Complaint #C002 resolved successfully', time: '3 hours ago' },
-];
+import { Bell, Search, User, X, LogOut, Loader2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 
 export function Navbar() {
+  const navigate = useNavigate();
   const [showNotifications, setShowNotifications] = useState(false);
+  const [navData, setNavData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  
   const panelRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+
+  // 1. FETCH DYNAMIC DATA FROM DATABASE
+  const fetchNavbarData = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch('http://localhost:5000/api/admin/navbar/data', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const data = await response.json();
+      if (response.ok) {
+        setNavData(data);
+      }
+    } catch (error) {
+      console.error("Navbar sync failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchNavbarData();
+    // Refresh data every 30 seconds for live notification counts
+    const interval = setInterval(fetchNavbarData, 30000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // 2. LOGOUT LOGIC
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    toast.success('Logged out safely');
+    navigate('/login');
+  };
 
   // Close panel when clicking outside
   useEffect(() => {
@@ -26,14 +57,8 @@ export function Navbar() {
         setShowNotifications(false);
       }
     };
-
-    if (showNotifications) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
+    if (showNotifications) document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showNotifications]);
 
   return (
@@ -58,7 +83,9 @@ export function Navbar() {
             className="relative p-2 rounded-lg hover:bg-primary/10 transition-colors cursor-pointer"
           >
             <Bell className="w-5 h-5 text-muted-foreground" />
-            <span className="absolute top-1 right-1 w-2 h-2 bg-destructive rounded-full animate-pulse-glow" />
+            {navData?.notificationsCount > 0 && (
+              <span className="absolute top-1 right-1 w-2 h-2 bg-destructive rounded-full animate-pulse-glow" />
+            )}
           </button>
 
           {/* Notification Panel */}
@@ -68,42 +95,55 @@ export function Navbar() {
               className="absolute right-0 top-12 w-80 cyber-card border border-primary/30 shadow-lg z-50"
             >
               <div className="flex items-center justify-between p-4 border-b border-primary/20">
-                <h3 className="text-sm font-semibold text-foreground">Notifications</h3>
-                <button
-                  onClick={() => setShowNotifications(false)}
-                  className="p-1 rounded hover:bg-primary/10 transition-colors"
-                >
+                <h3 className="text-sm font-semibold text-foreground">Pending Actions</h3>
+                <button onClick={() => setShowNotifications(false)} className="p-1 rounded hover:bg-primary/10 transition-colors">
                   <X className="w-4 h-4 text-muted-foreground" />
                 </button>
               </div>
               <div className="max-h-80 overflow-y-auto">
-                {staticNotifications.map((notification) => (
-                  <div
-                    key={notification.id}
-                    className="p-4 border-b border-primary/10 hover:bg-primary/5 transition-colors cursor-pointer"
-                  >
-                    <p className="text-sm text-foreground">{notification.message}</p>
-                    <p className="text-xs text-muted-foreground mt-1">{notification.time}</p>
-                  </div>
-                ))}
+                {navData?.recentActivity?.length > 0 ? (
+                  navData.recentActivity.map((activity: any, index: number) => (
+                    <div key={index} className="p-4 border-b border-primary/10 hover:bg-primary/5 transition-colors cursor-pointer">
+                      <p className="text-sm text-foreground">{activity.message}</p>
+                      <p className="text-[10px] text-muted-foreground mt-1 uppercase">
+                        {new Date(activity.time).toLocaleTimeString()}
+                      </p>
+                    </div>
+                  ))
+                ) : (
+                  <div className="p-8 text-center text-xs text-muted-foreground">No pending notifications</div>
+                )}
               </div>
               <div className="p-3 text-center border-t border-primary/20">
-                <span className="text-xs text-primary cursor-pointer hover:underline">
-                  View all notifications
+                <span className="text-xs text-primary cursor-pointer hover:underline" onClick={() => navigate('/admin/complaints')}>
+                  View all complaints
                 </span>
               </div>
             </div>
           )}
         </div>
 
-        {/* Admin Profile */}
+        {/* Admin Profile & Logout */}
         <div className="flex items-center gap-3 pl-4 border-l border-primary/20">
-          <div className="text-right">
-            <p className="text-sm font-medium text-foreground">Admin User</p>
-            <p className="text-xs text-muted-foreground">Super Admin</p>
+          <div className="text-right hidden md:block">
+            <p className="text-sm font-medium text-foreground">
+              {loading ? '...' : (navData?.profile?.name || 'Admin')}
+            </p>
+            <p className="text-[10px] text-primary font-bold uppercase tracking-widest">
+              {navData?.profile?.role || 'Super Admin'}
+            </p>
           </div>
-          <div className="w-10 h-10 rounded-lg bg-primary/20 flex items-center justify-center border border-primary/30">
-            <User className="w-5 h-5 text-primary" />
+          <div className="flex items-center gap-2">
+            <div className="w-10 h-10 rounded-lg bg-primary/20 flex items-center justify-center border border-primary/30">
+              <User className="w-5 h-5 text-primary" />
+            </div>
+            <button 
+              onClick={handleLogout}
+              className="p-2 rounded-lg hover:bg-destructive/10 text-destructive transition-colors"
+              title="Logout"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </div>

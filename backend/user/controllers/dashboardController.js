@@ -5,7 +5,7 @@ exports.getUserOverview = async (req, res) => {
 
     try {
         const [userProfile] = await db.execute(
-            `SELECT name, flat_number as flat_no, society_name FROM users WHERE id = ?`,
+            `SELECT name, flat_number as flat_no, tower_number FROM users WHERE id = ?`,
             [userId]
         );
 
@@ -29,16 +29,15 @@ exports.getUserOverview = async (req, res) => {
             [userId]
         );
 
-        // ✅ ADD THIS: Fetch the 3 most recent notices for the dashboard preview
         const [notices] = await db.execute(
             `SELECT id, title, description, type, date 
              FROM notices 
-             ORDER BY pinned DESC, date DESC 
+             ORDER BY date DESC 
              LIMIT 3`
         );
 
         return res.status(200).json({
-            user: userProfile[0] || { name: "Resident", flat_no: "N/A", society_name: "SocietyHub" },
+            user: userProfile[0] || { name: "Resident", flat_no: "N/A" },
             summary: {
                 totalComplaints: parseInt(stats[0].total) || 0,
                 resolvedComplaints: parseInt(stats[0].resolved) || 0,
@@ -46,7 +45,7 @@ exports.getUserOverview = async (req, res) => {
                 in_progress: parseInt(stats[0].in_progress) || 0
             },
             recentComplaints: recent || [],
-            upcomingNotices: notices || [] // ✅ This key must match what Index.tsx expects
+            upcomingNotices: notices || []
         });
 
     } catch (error) {
